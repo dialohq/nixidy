@@ -50,6 +50,33 @@ in
       };
     };
 
+    fromYAMLFile = {
+      testRenderedDocuments =
+        let
+          yaml = ''
+            ---
+            # Empty document
+            ---
+            kind: ConfigMap
+            data:
+              enabled: "true"
+              body: |
+                a
+                ---
+                b
+            ---
+            kind: Namespace
+            metadata:
+              name: kube-system
+            ---
+          '';
+        in
+        {
+          expr = lib.kube.fromYAMLFile (pkgs.writeText "manifests.yaml" yaml);
+          expected = lib.kube.fromYAML yaml;
+        };
+    };
+
     fromOctal = {
       testConvertToCorrectInteger = {
         expr = lib.kube.fromOctal "0555";
