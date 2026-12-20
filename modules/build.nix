@@ -9,41 +9,28 @@ let
   mkApp =
     app:
     let
-      writeManifests = ''
-        set -e
-
-        out=$1
-
-      ''
-      + (lib.concatStringsSep "\n" (
-        map (
-          obj:
-          let
-            filename = "${obj.kind}-${builtins.replaceStrings [ "." ] [ "-" ] obj.metadata.name}.yaml";
-          in
-          ''
-            echo "Writing ${filename}"
-
-            cat <<'EOF' | ${pkgs.yq-go}/bin/yq -P > $out/${filename}
-            ${builtins.toJSON obj}
-            EOF
-          ''
-        ) app.objects
-      ));
+      manifest =
+        obj:
+        let
+          filename = "${obj.kind}-${builtins.replaceStrings [ "." ] [ "-" ] obj.metadata.name}.yaml";
+        in
+        assert lib.assertMsg (baseNameOf filename == filename) "Invalid manifest filename: ${filename}";
+        builtins.toJSON { ${filename} = obj; };
     in
     pkgs.stdenv.mkDerivation {
-      inherit writeManifests;
-
       name = "nixidy-app-${app.name}";
 
-      passAsFile = [ "writeManifests" ];
+      manifests = lib.concatMapStringsSep "\n---\n" manifest app.objects;
+      passAsFile = [ "manifests" ];
 
       phases = [ "installPhase" ];
 
       installPhase = ''
-        mkdir -p $out
-
-        sh $writeManifestsPath $out
+        mkdir -p "$out"
+        if [ -s "$manifestsPath" ]; then
+          cd "$out"
+          ${pkgs.yq-go}/bin/yq -P -N --split-exp key '.[]' "$manifestsPath"
+        fi
       '';
     };
 in
@@ -104,13 +91,16 @@ in
             ) config.nixidy.publicApps
           );
         in
-        pkgs.symlinkJoin {
-          name = "nixidy-environment-${env}";
-          paths = [
-            joined
-            config.build.extrasPackage
-          ];
-        };
+        if config.nixidy.extraFiles == { } then
+          joined
+        else
+          pkgs.symlinkJoin {
+            name = "nixidy-environment-${env}";
+            paths = [
+              joined
+              config.build.extrasPackage
+            ];
+          };
 
       activationPackage = pkgs.stdenv.mkDerivation {
         name = "nixidy-activation-environment-${env}";

@@ -42,6 +42,11 @@
           };
         };
 
+        checks.rendered-manifests = import ./tests/rendered-manifests.nix {
+          inherit pkgs;
+          inherit (self.lib) mkEnv;
+        };
+
         libTests = import ./lib/tests.nix {
           inherit pkgs;
           kubelib = nix-kube-generators;
